@@ -6,4 +6,4 @@
 
 ## 사용자 차례
 
-- 확인 · 2026-12-12 · Chrome에서 PhraseLoop 확장을 다시 로드하고 YouTube 구간을 저장해 Anki 카드 음성과 자막 확인 · C:\GitProject\AI_EnglishLearning\docs\reviews\MAINT_AUDIT_20261212.md
+- 없음
