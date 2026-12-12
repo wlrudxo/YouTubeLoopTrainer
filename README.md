@@ -1,3 +1,5 @@
+종결(12/12): 영어 듣기는 asbplayer로 대체
+
 # PhraseLoop
 
 PhraseLoop is a Chrome Extension that captures A-B loop sections on YouTube and sends them to a local companion server for dictation practice. The companion (`scripts/companion/`) is the single source of truth for all saved loops, transcripts, and generated media; the extension is only a capture and send queue.
