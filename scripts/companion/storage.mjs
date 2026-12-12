@@ -62,7 +62,7 @@ export function validateImportPayload(value) {
     videoId,
     start,
     end,
-    label: optionalString(value.label, "label", 1000),
+    label: optionalString(value.label, "label", 10_000),
     sourceTitle: optionalString(value.title, "title", 1000),
     sourceUrl: requiredHttpUrl(value.url, "url"),
     channelTitle: optionalString(value.channelTitle, "channelTitle", 500),
@@ -213,7 +213,7 @@ export async function patchItem(dataDir, videoId, loopId, rawPatch, now = new Da
   });
 }
 
-export async function updateProcessing(dataDir, videoId, loopId, processing, now = new Date().toISOString()) {
+export async function updateProcessing(dataDir, videoId, loopId, processing, now = new Date().toISOString(), hash, audio) {
   requiredSafeId(videoId, "videoId");
   requiredSafeId(loopId, "loopId");
   if (!processing || !["queued", "processing", "complete", "error"].includes(processing.status)) {
@@ -224,6 +224,8 @@ export async function updateProcessing(dataDir, videoId, loopId, processing, now
     const itemPath = join(getLoopDir(dataDir, videoId, loopId), "item.json");
     const item = await readJsonIfExists(itemPath);
     if (!item) return null;
+    if (hash && item.captureHash !== hash) return null;
+    if (audio) await rename(audio, join(dirname(itemPath), "audio.mp3"));
     item.processing = {
       status: processing.status,
       error: processing.error ?? null,

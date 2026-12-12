@@ -16,6 +16,7 @@ export async function readCompanionConfig(): Promise<CompanionConfig> {
 export async function writeCompanionConfig(config: CompanionConfig): Promise<CompanionConfig> {
   const normalized = { url: normalizeUrl(config.url), token: config.token.trim() };
   if (!normalized.token) throw new Error("Companion token is required.");
+  await pairCompanion(normalized);
   await chrome.storage.local.set({ [CONFIG_KEY]: normalized });
   return normalized;
 }
@@ -25,7 +26,7 @@ export async function pairCompanion(config: CompanionConfig): Promise<void> {
 }
 
 export async function checkCompanion(config: CompanionConfig): Promise<void> {
-  await request(config, "/health", { method: "GET" });
+  await request(config, "/api/connection", { method: "GET" });
 }
 
 export async function importLoopToCompanion(config: CompanionConfig, video: VideoLoops, loop: Loop): Promise<void> {

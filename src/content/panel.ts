@@ -79,6 +79,16 @@ export class PhraseLoopPanel {
     return target instanceof HTMLElement && target.classList.contains(LABEL_INPUT_CLASS);
   }
 
+  updateConnection(online: boolean): void {
+    this.state.companionConnected = online;
+    const dot = this.root.querySelector<HTMLElement>(".phraseloop-status-dot");
+    if (!dot) return;
+    dot.classList.toggle("is-online", online);
+    dot.classList.toggle("is-offline", !online);
+    dot.title = online ? "Local app connected" : "Local app not reachable";
+    dot.setAttribute("aria-label", dot.title);
+  }
+
   private render(): void {
     const { draft, message, collapsed, companionConnected, sending, draftLoopActive, debugRecords, debugExpanded, debugEnabled } = this.state;
     const validation = validateDraftMarkers(draft.markerA, draft.markerB);

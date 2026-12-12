@@ -39,6 +39,8 @@ export class LoopEngine {
   }
 
   stop(): void {
+    if (this.intervalId !== null) window.clearInterval(this.intervalId);
+    this.intervalId = null;
     this.activeLoop = null;
     this.previewLoop = null;
     this.onActiveLoopChange(null);
@@ -55,13 +57,7 @@ export class LoopEngine {
     this.onActiveLoopChange(null);
   }
 
-  destroy(): void {
-    this.stop();
-    if (this.intervalId !== null) {
-      window.clearInterval(this.intervalId);
-      this.intervalId = null;
-    }
-  }
+  destroy(): void { this.stop(); }
 
   private ensureInterval(): void {
     if (this.intervalId !== null) return;
@@ -74,8 +70,7 @@ export class LoopEngine {
         if (this.previewLoop) {
           this.video.pause();
           this.video.currentTime = loop.end;
-          this.previewLoop = null;
-          this.onActiveLoopChange(null);
+          this.stop();
           return;
         }
 

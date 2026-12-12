@@ -46,6 +46,10 @@ export async function createCompanionServer(options = {}) {
       }
 
       requireToken(request, config.token);
+      if (request.method === "GET" && url.pathname === "/api/connection") {
+        sendJson(response, 200, { connected: true });
+        return;
+      }
 
       if (request.method === "POST" && url.pathname === "/pair") {
         const origin = request.headers.origin;
@@ -60,7 +64,7 @@ export async function createCompanionServer(options = {}) {
         const capture = await readJsonBody(request);
         const result = await importCapture(dataDir, capture);
         if (!result.discarded && (result.changed || result.item.processing?.status === "error")) {
-          void enqueueMedia(dataDir, result.item.videoId, result.item.loopId).catch((error) => {
+          void enqueueMedia(dataDir, result.item.videoId, result.item.loopId, { hash: result.item.captureHash }).catch((error) => {
             console.error(`Media processing failed for ${result.item.loopId}:`, error.message);
           });
         }
@@ -141,7 +145,7 @@ export async function createCompanionServer(options = {}) {
           sendJson(response, 404, { error: "Item not found." });
           return;
         }
-        void enqueueMedia(dataDir, processMatch[1], processMatch[2]).catch((error) => {
+        void enqueueMedia(dataDir, processMatch[1], processMatch[2], { hash: item.captureHash }).catch((error) => {
           console.error(`Media processing failed for ${processMatch[2]}:`, error.message);
         });
         sendJson(response, 202, { processing: "queued" });
@@ -202,6 +206,13 @@ async function startCompanion(options = {}) {
   console.log(`Data: ${companion.dataDir}`);
   console.log(`Config: ${companion.initialized.configPath}`);
   if (companion.initialized.created) console.log(`Token: ${companion.config.token}`);
+  const items = await listItems(companion.dataDir);
+  for (const item of items) {
+    if (["queued", "processing"].includes(item.processingStatus)) {
+      void enqueueMediaProcessing(companion.dataDir, item.videoId, item.loopId, { hash: item.captureHash })
+        .catch(error => console.error(error.message));
+    }
+  }
   return companion;
 }
 

@@ -20,7 +20,15 @@ export async function ensureVideoAssets(dataDir, capture, options = {}) {
   return results;
 }
 
-async function ensureAsset(path, url, download) {
+const pending = new Map();
+function ensureAsset(path, url, download) {
+  if (!pending.has(path)) {
+    pending.set(path, fetchAsset(path, url, download).finally(() => pending.delete(path)));
+  }
+  return pending.get(path);
+}
+
+async function fetchAsset(path, url, download) {
   try {
     await access(path);
     return "existing";

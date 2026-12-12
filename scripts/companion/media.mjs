@@ -1,16 +1,19 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readdir, rename, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { getItem, updateProcessing } from "./storage.mjs";
 
 const activeJobs = new Map();
+const lanes = [Promise.resolve(), Promise.resolve()];
 
 export function enqueueMediaProcessing(dataDir, videoId, loopId, options = {}) {
-  const key = `${videoId}:${loopId}`;
+  const key = JSON.stringify([dataDir, videoId, loopId, options.hash]);
   const existing = activeJobs.get(key);
   if (existing) return existing;
 
-  const job = processItemMedia(dataDir, videoId, loopId, options);
+  const lane = lanes.shift();
+  const job = lane.then(() => processItemMedia(dataDir, videoId, loopId, options));
+  lanes.push(job.catch(() => {}));
   activeJobs.set(key, job);
   const cleanup = () => {
     if (activeJobs.get(key) === job) activeJobs.delete(key);
@@ -23,11 +26,14 @@ export async function processItemMedia(dataDir, videoId, loopId, options = {}) {
   const item = await getItem(dataDir, videoId, loopId);
   if (!item) throw new Error("Item not found.");
 
+  if (options.hash && options.hash !== item.captureHash) return null;
   const attempts = (item.processing?.attempts ?? 0) + 1;
-  await updateProcessing(dataDir, videoId, loopId, { status: "processing", error: null, attempts });
-  const tempDir = await mkdtemp(join(dataDir, "tmp", `${loopId}-`));
-
+  const update = (status, error = null, audio) =>
+    updateProcessing(dataDir, videoId, loopId, { status, error, attempts }, undefined, item.captureHash, audio);
+  let tempDir;
   try {
+    if (!await update("processing")) return null;
+    tempDir = await mkdtemp(join(dataDir, "tmp", `${loopId}-`));
     const downloader = options.downloadSection ?? downloadAudioSection;
     const downloadedPath = await downloader({
       url: item.sourceUrl,
@@ -35,15 +41,13 @@ export async function processItemMedia(dataDir, videoId, loopId, options = {}) {
       end: item.end,
       outputDir: tempDir
     });
-    const finalPath = join(dataDir, "videos", videoId, "loops", loopId, "audio.mp3");
-    await rename(downloadedPath, finalPath);
-    return await updateProcessing(dataDir, videoId, loopId, { status: "complete", error: null, attempts });
+    return await update("complete", null, downloadedPath);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    await updateProcessing(dataDir, videoId, loopId, { status: "error", error: message.slice(0, 2000), attempts });
+    await update("error", message.slice(0, 2000));
     throw error;
   } finally {
-    await rm(tempDir, { recursive: true, force: true });
+    if (tempDir) await rm(tempDir, { recursive: true, force: true });
   }
 }
 

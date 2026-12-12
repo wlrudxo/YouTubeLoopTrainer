@@ -87,6 +87,20 @@ function createLoopRow(row: PendingRow): HTMLElement {
   range.textContent = `${formatTime(row.loop.start)} - ${formatTime(row.loop.end)}`;
 
   main.append(title, label, range);
+  if (row.loop.label.length > 10000) {
+    const input = document.createElement("textarea");
+    input.value = row.loop.label;
+    const apply = document.createElement("button");
+    apply.textContent = "Save shorter label (max 10,000)";
+    apply.disabled = sending;
+    apply.onclick = async () => {
+      if (input.value.length > 10000) return setStatus("Label too long.");
+      const v = row.video;
+      await storage.addLoop(v.videoId, v.title, v.url, { ...row.loop, label: input.value }, v);
+      await loadPending();
+    };
+    main.append(input, apply);
+  }
   item.append(main);
 
   const deleteButton = document.createElement("button");
@@ -96,6 +110,7 @@ function createLoopRow(row: PendingRow): HTMLElement {
   deleteButton.setAttribute("aria-label", `Delete ${row.loop.label}`);
   deleteButton.textContent = "x";
   deleteButton.addEventListener("click", () => void deletePending(row));
+  deleteButton.disabled = sending;
   item.append(deleteButton);
 
   return item;
@@ -118,7 +133,7 @@ async function sendAll(): Promise<void> {
   renderRows();
   setStatus("Sending pending loops...");
 
-  let sent = 0;
+  const delivered: string[] = [];
   let failed = 0;
   let lastError = "";
 
@@ -127,13 +142,13 @@ async function sendAll(): Promise<void> {
     for (const row of [...rows]) {
       try {
         await importLoopToCompanion(config, row.video, row.loop);
-        await storage.deleteLoop(row.video.videoId, row.loop.id);
-        sent += 1;
+        delivered.push(row.loop.id);
       } catch (error) {
         failed += 1;
         lastError = error instanceof Error ? error.message : "Send failed.";
       }
     }
+    if (delivered.length) await storage.deleteLoops(delivered);
   } catch (error) {
     lastError = error instanceof Error ? error.message : "Send failed.";
     failed = rows.length;
@@ -141,7 +156,7 @@ async function sendAll(): Promise<void> {
 
   sending = false;
   await loadPending();
-  setStatus(failed === 0 ? `Sent ${sent} loop${sent === 1 ? "" : "s"}.` : `Sent ${sent}, failed ${failed}. ${lastError}`);
+  setStatus(failed === 0 ? `Sent ${delivered.length} loop${delivered.length === 1 ? "" : "s"}.` : `Sent ${delivered.length}, failed ${failed}. ${lastError}`);
 }
 
 async function openDictation(): Promise<void> {

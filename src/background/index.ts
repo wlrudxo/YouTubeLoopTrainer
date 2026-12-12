@@ -1,3 +1,19 @@
+import { insertLoop, removeLoops } from "../shared/storage";
+
+let writes = Promise.resolve();
+chrome.runtime.onMessage.addListener((msg, _, respond) => {
+  if (msg?.type !== "queue") return false;
+  writes = writes.then(async () => {
+    try {
+      const value = msg.ids ? await removeLoops(msg.ids) : await insertLoop(...msg.args as Parameters<typeof insertLoop>);
+      respond({ value });
+    } catch (error) {
+      respond({ error: String(error) });
+    }
+  });
+  return true;
+});
+
 type CompanionRequestMessage = {
   type: "phraseloop-companion-request";
   config: {

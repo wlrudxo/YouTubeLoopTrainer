@@ -1,4 +1,4 @@
-import { pairCompanion, readCompanionConfig, writeCompanionConfig } from "../shared/companion";
+import { readCompanionConfig, writeCompanionConfig } from "../shared/companion";
 import "./settings.css";
 
 const statusEl = document.querySelector<HTMLDivElement>("#status");
@@ -24,8 +24,7 @@ async function loadCompanionConfig(): Promise<void> {
 
 async function saveAndPairCompanion(): Promise<void> {
   try {
-    const config = await writeCompanionConfig({ url: companionUrl?.value ?? "", token: companionToken?.value ?? "" });
-    await pairCompanion(config);
+    await writeCompanionConfig({ url: companionUrl?.value ?? "", token: companionToken?.value ?? "" });
     setStatus("Companion connected. You can now send loops from YouTube.");
   } catch (error) {
     setStatus(error instanceof Error ? error.message : "Companion connection failed.");

@@ -29,33 +29,45 @@ async function writeData(data: PhraseLoopData): Promise<void> {
   await chrome.storage.local.set({ [STORAGE_KEY]: data });
 }
 
-export async function addLoop(videoId: string, title: string, url: string, loop: Loop, metadata: VideoMetadata = {}): Promise<VideoLoops> {
+export async function insertLoop(videoId: string, title: string, url: string, loop: Loop, metadata: VideoMetadata = {}): Promise<VideoLoops> {
   const data = await readData();
   const video = data.videos[videoId] ?? { videoId, title, url, loops: [] };
   video.title = title || video.title;
   video.url = url || video.url;
   video.channelTitle = metadata.channelTitle || video.channelTitle;
   video.channelAvatarUrl = metadata.channelAvatarUrl || video.channelAvatarUrl;
-  video.loops = [...video.loops, loop].sort((a, b) => a.start - b.start);
+  video.loops = [...video.loops.filter(entry => entry.id !== loop.id), loop].sort((a, b) => a.start - b.start);
   data.videos[videoId] = video;
   await writeData(data);
   return video;
 }
 
-/**
- * Removes a pending loop. Deletes the whole video entry when it has no loops left,
- * so storage only ever holds loops that have not been sent to the companion yet.
- */
-export async function deleteLoop(videoId: string, loopId: string): Promise<void> {
+export async function removeLoops(ids: string[]) {
   const data = await readData();
-  const video = data.videos[videoId];
-  if (!video) return;
-
-  video.loops = video.loops.filter((loop) => loop.id !== loopId);
-  if (video.loops.length === 0) {
-    delete data.videos[videoId];
+  const removed = new Set(ids);
+  for (const video of Object.values(data.videos)) {
+    video.loops = video.loops.filter(loop => !removed.has(loop.id));
+    if (!video.loops.length) delete data.videos[video.videoId];
   }
   await writeData(data);
+}
+
+async function mutate(operation: object) {
+  const reply = await chrome.runtime.sendMessage({ type: "queue", ...operation });
+  if (reply.error) throw new Error(reply.error);
+  return reply.value;
+}
+
+export function addLoop(...args: Parameters<typeof insertLoop>): Promise<VideoLoops> {
+  return mutate({ args });
+}
+
+export function deleteLoops(ids: string[]): Promise<void> {
+  return mutate({ ids });
+}
+
+export function deleteLoop(_videoId: string, id: string) {
+  return deleteLoops([id]);
 }
 
 function parseStoredData(input: unknown): PhraseLoopData | null {

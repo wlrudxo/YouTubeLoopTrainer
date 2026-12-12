@@ -106,6 +106,7 @@ function matchesFilter(item) {
 }
 
 async function selectFirstVisibleItem() {
+  ++selection;
   state.selected = null;
   const first = state.items.find(matchesFilter);
   if (first) {
@@ -116,8 +117,11 @@ async function selectFirstVisibleItem() {
   workspace.innerHTML = `<div class="empty-state">${state.filter === "not_added" ? "All caught up." : "No items in this view."}</div>`;
 }
 
+let selection = 0;
 async function selectItem(videoId, loopId) {
+  const request = ++selection;
   const item = await api(`/api/items/${videoId}/${loopId}`);
+  if (request !== selection) return;
   state.selected = item;
   renderList();
   renderWorkspace(item);
@@ -152,13 +156,13 @@ function renderWorkspace(item) {
   action(root, "retry", async () => {
     await api(`/api/items/${item.videoId}/${item.loopId}/process`, { method: "POST" });
     showMessage(root, "MP3 processing queued.");
-    window.setTimeout(loadItems, 1000);
+    refreshProcessing(true);
   });
   action(root, "save", async () => {
     try {
       await saveFields(root, item);
       showMessage(root, "Draft saved.");
-      window.setTimeout(loadItems, 1200);
+
     } catch (error) {
       showMessage(root, error.message, true);
     }
@@ -171,8 +175,9 @@ function renderWorkspace(item) {
     if (!window.confirm(prompt)) return;
     try {
       await api(`/api/items/${item.videoId}/${item.loopId}`, { method: "DELETE" });
-      state.selected = null;
-      await loadItems({ selectFirst: true });
+      state.items = state.items.filter(entry => !sameItem(entry, item));
+      if (state.selected === item) await selectFirstVisibleItem();
+      else renderList();
     } catch (error) {
       showMessage(root, error.message, true);
     }
@@ -185,9 +190,11 @@ function renderWorkspace(item) {
     try {
       ankiButton.disabled = true;
       await saveFields(root, item);
-      await api(`/api/items/${item.videoId}/${item.loopId}/anki`, { method: "POST" });
-      state.selected = null;
-      await loadItems({ selectFirst: true });
+      const result = await api(`/api/items/${item.videoId}/${item.loopId}/anki`, { method: "POST" });
+      item.anki = result.anki;
+      if (listItem) listItem.ankiStatus = "added";
+      if (state.selected === item) await selectFirstVisibleItem();
+      else renderList();
     } catch (error) {
       showMessage(root, error.message, true);
       ankiButton.disabled = false;
@@ -195,20 +202,45 @@ function renderWorkspace(item) {
   });
   workspace.innerHTML = "";
   workspace.append(fragment);
+  root.saved = fields(root);
+  function refreshProcessing(retry = false) {
+    window.setTimeout(async () => {
+      if (!root.isConnected) return;
+      try {
+        const fresh = await api(`/api/items/${item.videoId}/${item.loopId}`);
+        if (!root.isConnected) return;
+        const { status, error } = fresh.processing;
+        if (listItem) listItem.processingStatus = status;
+        setText(root, "status", status);
+        setText(root, "processing", error || "");
+        ankiButton.disabled = status !== "complete";
+        if (status === "complete" && (retry || audio.error)) audio.load();
+        renderList();
+        if (["queued", "processing"].includes(status)) refreshProcessing(retry);
+      } catch (error) { showMessage(root, error.message, true); }
+    }, 1500);
+  }
+  if (ankiButton.disabled && item.processing.status !== "error") refreshProcessing(true);
+}
+
+function fields(root) {
+  return Object.fromEntries(["transcript", "meaning", "notes", "tags"].map(key => [key, role(root, key).value]));
 }
 
 async function saveFields(root, item) {
+  const values = fields(root);
+  const patch = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== root.saved[key] || (key === "transcript" && !item.transcript && value)) {
+      patch[key] = key === "tags" ? value.split(",").map(tag => tag.trim()).filter(Boolean) : value;
+    }
+  }
+  if (!Object.keys(patch).length) return;
   const updated = await api(`/api/items/${item.videoId}/${item.loopId}`, {
-    method: "PATCH",
-    body: JSON.stringify({
-      transcript: role(root, "transcript").value,
-      meaning: role(root, "meaning").value,
-      notes: role(root, "notes").value,
-      tags: role(root, "tags").value.split(",").map((value) => value.trim()).filter(Boolean)
-    })
+    method: "PATCH", body: JSON.stringify(patch)
   });
-  state.selected = updated;
-  return updated;
+  root.saved = values;
+  item.transcript = updated.transcript;
 }
 
 async function api(path, init = {}) {

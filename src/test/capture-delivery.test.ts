@@ -7,16 +7,17 @@ import { validateImportPayload } from '../../scripts/companion/storage.mjs';
 import { STORAGE_KEY } from '../shared/constants';
 afterEach(() => vi.unstubAllGlobals());
 test('synthetic capture, failed delivery, successful retry, and last-loop queue removal', async () => {
-  let records = {};
+  let records: Record<string, any> = {};
   let accepted = false;
-  const delivered = [];
+  const delivered: any[] = [];
   vi.stubGlobal('fetch', async () => { throw new Error('Unexpected real fetch'); });
   vi.stubGlobal('chrome', {
     storage: { local: {
-      async get(key) { return structuredClone({ [key]: records[key] }); },
-      async set(value) { records = { ...records, ...structuredClone(value) }; }
+      async get(key: string) { return structuredClone({ [key]: records[key] }); },
+      async set(value: object) { records = { ...records, ...structuredClone(value) }; }
     } },
-    runtime: { async sendMessage(message) {
+    runtime: { async sendMessage(message: any) {
+      if (message.type === 'queue') return { value: message.ids ? await storage.removeLoops(message.ids) : await storage.insertLoop(...message.args as Parameters<typeof storage.insertLoop>) };
       assert.equal(message.path, '/import');
       if (!accepted) throw new Error('Synthetic companion offline');
       const payload = JSON.parse(message.body);

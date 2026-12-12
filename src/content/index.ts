@@ -58,6 +58,7 @@ let captionCollector: VisibleCaptionCollector | null = null;
 let collectedCaptionLabel = "";
 const COMPANION_CHECK_INTERVAL_MS = 30_000;
 
+let mountTimer: number | undefined;
 boot();
 
 function boot(): void {
@@ -70,7 +71,7 @@ function boot(): void {
   captionCollector = new VisibleCaptionCollector(debug);
 
   loadCurrentVideo();
-  void refreshCompanionStatus();
+  document.addEventListener("visibilitychange", refreshCompanionStatus);
   window.setInterval(() => void refreshCompanionStatus(), COMPANION_CHECK_INTERVAL_MS);
   registerGlobalShortcuts();
   clearNavigationListener = onYouTubeNavigation(() => {
@@ -79,16 +80,18 @@ function boot(): void {
 }
 
 async function refreshCompanionStatus(): Promise<void> {
+  if (!state.videoId || document.hidden || state.collapsed) return;
   try {
     await checkCompanion(await readCompanionConfig());
     state.companionConnected = true;
   } catch {
     state.companionConnected = false;
   }
-  render();
+  panel?.updateConnection(state.companionConnected);
 }
 
 function loadCurrentVideo(): void {
+  window.clearTimeout(mountTimer);
   const videoId = getVideoIdFromUrl();
   if (!videoId) {
     resetCurrentVideoState();
@@ -124,7 +127,7 @@ function resetCurrentVideoState(): void {
 function mountOrRenderPanel(): void {
   const liveState = getLiveState();
   if (liveState === "unknown") {
-    window.setTimeout(mountOrRenderPanel, 500);
+    mountTimer = window.setTimeout(mountOrRenderPanel, 500);
     return;
   }
   if (liveState === "live") {
@@ -149,6 +152,7 @@ function mountOrRenderPanel(): void {
   }
 
   panel.mount(document.body);
+  void refreshCompanionStatus();
   render();
 }
 
@@ -257,13 +261,10 @@ async function saveDraftLoop(): Promise<void> {
     return;
   }
 
-  if (!state.draft.labelDirty) {
-    const saveLabel = getFreshCaptionLabel();
-    if (saveLabel) {
-      state.draft.label = saveLabel;
-      debug.log("label", "applied fresh caption label before save", { captionLabel: saveLabel });
-      render();
-    }
+  if (state.draft.label.trim().length > 10000) {
+    setMessage("Shorten the label to 10,000 characters before sending.");
+    render();
+    return;
   }
 
   const now = new Date().toISOString();
@@ -368,6 +369,7 @@ function stopLoop(): void {
 function setCollapsed(collapsed: boolean): void {
   state.collapsed = collapsed;
   if (!collapsed) {
+    void refreshCompanionStatus();
     window.setTimeout(() => {
       const ok = ensureCaptionsEnabled();
       debug.log("captions", ok ? "enabled captions on panel expand" : "caption button not found on panel expand");
@@ -429,14 +431,6 @@ function getPreferredCaptionLabel(): string | null {
   }
 
   return getCurrentVisibleCaptionLabel(debug);
-}
-
-function getFreshCaptionLabel(): string | null {
-  const currentCollected = captionCollector?.stop() ?? "";
-  if (currentCollected) {
-    collectedCaptionLabel = currentCollected;
-  }
-  return getPreferredCaptionLabel();
 }
 
 function setMessage(message: string, clearAfterMs?: number): void {
@@ -517,7 +511,9 @@ function formatStorageError(error: unknown): string {
   return error instanceof Error ? error.message : "PhraseLoop storage failed.";
 }
 
-window.addEventListener("pagehide", () => {
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted) return;
+  window.clearTimeout(mountTimer);
   unregisterShortcuts?.();
   clearNavigationListener?.();
   loopEngine?.destroy();
