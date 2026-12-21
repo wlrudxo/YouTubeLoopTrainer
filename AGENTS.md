@@ -1,5 +1,9 @@
-리드는 `../_operations/guides/LEAD_GUIDE.md` → 입구 `STATUS.md`.
+# PhraseLoop 작업 규칙
 
-# AI_EnglishLearning (PhraseLoop) 규칙
+[STATUS](STATUS.md)에서 종결 결정과 요청 범위를 먼저 확인한다. 로컬 운영 환경에서는 공통 보호 규칙(`../_operations/AGENTS.md`)과 리드 지침(`../_operations/guides/LEAD_GUIDE.md`)도 따른다.
 
-YouTube A-B 구간을 받아 받아쓰기 연습으로 보내는 Chrome 확장과 로컬 companion 서버. 공통 원칙·보호 규칙은 [운영 정본](../_operations/AGENTS.md). 설명·구조는 `README.md`, 제품 요구는 `docs/PRD_DICTATION.md`, 현황은 `STATUS.md`. 저장된 loop·전사·미디어의 정본은 companion(`scripts/companion/`)이다.
+- 현재 동작은 [README](README.md)와 소스로 판단한다. [제품 요구 초안](docs/PRD_DICTATION.md)은 설계 배경으로만 본다.
+- 미전송 구간은 확장에만 남아 있을 수 있다. 전송 오류 때 큐를 보존하고, 여러 탭의 쓰기는 서비스 워커에서 순서대로 처리한다. 명시적 삭제를 제외하면 수신을 확인한 ID만 큐에서 뺀다.
+- 저장 구간과 전사, 미디어는 [companion 데이터](README.md#local-data)가 정본이다. 검증에는 별도 데이터 폴더와 합성 구간을 쓰고 실제 큐, 저장 파일, Anki 컬렉션을 그대로 둔다.
+- [Anki 내보내기](README.md#anki)의 수동 검수와 추가 전용 동작을 유지한다. 기존 노트 유형의 필드 순서와 서식은 사용자가 관리한다.
+- 공개 저장소다. 연결 토큰, 설정 파일, 개인 학습 자료는 커밋과 로그, 보고에서 제외한다.
